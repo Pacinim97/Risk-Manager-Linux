@@ -31,7 +31,7 @@ from core.controllore import esegui_parallelo
 from core.modelli import ContestoFase, RisultatoScan
 from core.runner import richiedi_root
 from core.validatore import valida
-from cve import kev_epss, match, priorita, spiegazione, verifica
+from cve import match, matrice, priorita, spiegazione, verifica
 
 from . import report_a
 from .scanner import nmap_scan, openvas_scan, wpscan_scan
@@ -78,7 +78,7 @@ def blocco_4_verifica(ctx: ContestoFase) -> None:
 
 
 def blocco_5_kev_epss(ctx: ContestoFase) -> None:
-    ctx.finding = kev_epss.arricchisci(ctx.finding)
+    ctx.finding = matrice.arricchisci(ctx.finding)   # cve/4-matrice.py: CISA KEV + EPSS
 
 
 def blocco_6_spiegazione_priorita(ctx: ContestoFase) -> None:

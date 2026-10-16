@@ -3,7 +3,6 @@
 Esempi (dalla cartella principale del progetto):
   sudo -E python3 main.py --fase A --target 203.0.113.10
   sudo -E python3 main.py --fase B
-  sudo -E python3 main.py --fase AB --target 203.0.113.10     (due PDF separati)
   sudo -E python3 main.py --fase B --da 4                     (riprende dal blocco 4)
   python3 main.py --controlla                                 (verifica prerequisiti, non scansiona)
   python3 main.py --controlla --installa                      (e installa i mancanti con sh_obbligatori/)
@@ -71,8 +70,8 @@ def leggi_argomenti(argv: list[str] | None = None) -> argparse.Namespace:
         description="Risk assessment: Fase A (esterna) e Fase B (interna) con report PDF.",
         epilog="Usa 'sudo -E' per conservare le variabili d'ambiente (NVD_API_KEY, GVM_USER, ...).",
     )
-    parser.add_argument("--fase", type=str.upper, choices=["A", "B", "AB"],
-                        help="A = esterna, B = interna, AB = entrambe in sequenza (due PDF)")
+    parser.add_argument("--fase", type=str.upper, choices=["A", "B"],
+                        help="A = esterna (da un'altra macchina), B = interna (sulla macchina analizzata)")
     parser.add_argument("--target", default="", help="host o IP da scansionare (Fase A)")
     parser.add_argument("--da", type=int, default=1, choices=range(1, N_BLOCCHI + 1), metavar="N",
                         help=f"blocco da cui partire (1-{N_BLOCCHI}); >1 riprende lo stato salvato")
@@ -92,10 +91,10 @@ def leggi_argomenti(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--installa e --installa-tutto si usano insieme a --controlla")
 
     if not arg.controlla and not arg.fase:
-        parser.error("serve --fase A|B|AB (oppure --controlla)")
+        parser.error("serve --fase A|B (oppure --controlla)")
     if arg.da > arg.a:
         parser.error(f"--da ({arg.da}) non puo' essere maggiore di --a ({arg.a})")
-    if arg.fase and "A" in arg.fase and arg.da == 1 and not arg.target and not arg.controlla:
+    if arg.fase == "A" and arg.da == 1 and not arg.target and not arg.controlla:
         parser.error("la Fase A dal blocco 1 richiede --target (host o IP)")
     return arg
 
@@ -173,7 +172,7 @@ _CHIAVI_CONFIG = [
 _MODULI_PROGETTO = [
     "core.paths", "core.runner", "core.modelli", "core.sistema", "core.controllore",
     "core.aggregatore", "core.checkbox", "core.validatore",
-    "cve.nvd_client", "cve.match", "cve.verifica", "cve.kev_epss", "cve.spiegazione", "cve.priorita",
+    "cve.nvd_client", "cve.match", "cve.verifica", "cve.matrice", "cve.spiegazione", "cve.priorita",
     "fase_a_esterna.fase_a", "fase_b_interna.fase_b",
 ]
 
@@ -500,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
 
     if arg.controlla:
-        return controlla(arg.fase or "AB", installa=arg.installa, installa_tutto=arg.installa_tutto)
+        return controlla(arg.fase or "AB", installa=arg.installa, installa_tutto=arg.installa_tutto)   # senza --fase controlla i requisiti di entrambe
 
     if not _e_linux():
         print(f"Errore: sistema rilevato {platform.system()}. Il programma gira solo su Linux.\n"
@@ -514,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     if arg.target and arg.da > 1:
         log.warning("--target ignorato: riprendendo dal blocco %d si usa il target dello stato salvato", arg.da)
 
-    # Sudo controllato una volta sola all'inizio: con AB evita di scoprirlo dopo ore di Fase A
+    # Sudo controllato prima di partire: evita di scoprirlo a scansione avviata
     if arg.da == 1:
         from core.runner import richiedi_root
         try:
@@ -523,36 +522,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Errore: {errore}", file=sys.stderr)
             return 1
 
-    falliti: list[str] = []
-    for fase in arg.fase:   # "A", "B" oppure "A" poi "B"
-        log.info("===== Fase %s =====", fase)
-        try:
-            ctx = esegui_fase(fase, arg)
-        except KeyboardInterrupt:
-            fatto = _ultimo_blocco(fase)
-            print(f"\nInterrotto. Fase {fase}: ultimo blocco completato {fatto or 'nessuno'}."
-                  + (f" Per riprendere: --fase {fase} --da {fatto + 1}" if 0 < fatto < N_BLOCCHI else ""),
-                  file=sys.stderr)
-            return 130
-        except (PermissionError, FileNotFoundError, ValueError) as errore:
-            print(f"Errore Fase {fase}: {errore}", file=sys.stderr)
-            falliti.append(fase)
-            continue
-        except Exception:   # errore inatteso: traccia completa, ma la fase successiva parte lo stesso
-            log.exception("Errore inatteso nella Fase %s", fase)
-            fatto = _ultimo_blocco(fase)
-            if 0 < fatto < N_BLOCCHI:
-                print(f"Fase {fase}: per riprendere dopo la correzione usa --fase {fase} --da {fatto + 1}",
-                      file=sys.stderr)
-            falliti.append(fase)
-            continue
-        _riepilogo(fase, ctx)
-
-    if falliti:
-        print(f"Fasi non completate: {', '.join(falliti)}", file=sys.stderr)
+    fase = arg.fase   # "A" oppure "B": le due fasi si lanciano separatamente, ciascuna dal suo punto
+    log.info("===== Fase %s =====", fase)
+    try:
+        ctx = esegui_fase(fase, arg)
+    except KeyboardInterrupt:
+        fatto = _ultimo_blocco(fase)
+        print(f"\nInterrotto. Fase {fase}: ultimo blocco completato {fatto or 'nessuno'}."
+              + (f" Per riprendere: --fase {fase} --da {fatto + 1}" if 0 < fatto < N_BLOCCHI else ""),
+              file=sys.stderr)
+        return 130
+    except (PermissionError, FileNotFoundError, ValueError) as errore:
+        print(f"Errore Fase {fase}: {errore}", file=sys.stderr)
         return 1
+    except Exception:   # errore inatteso: traccia completa e indicazione per riprendere
+        log.exception("Errore inatteso nella Fase %s", fase)
+        fatto = _ultimo_blocco(fase)
+        if 0 < fatto < N_BLOCCHI:
+            print(f"Fase {fase}: per riprendere dopo la correzione usa --fase {fase} --da {fatto + 1}",
+                  file=sys.stderr)
+        return 1
+    _riepilogo(fase, ctx)
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

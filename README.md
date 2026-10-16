@@ -10,6 +10,7 @@ Strumento a riga di comando che esegue in automatico il **risk assessment di una
 Lo strumento esegue l'assessment da due punti diversi, in due fasi separate. La **Fase A (esterna)** si lancia da un'altra macchina della rete, ad esempio Kali: con Nmap e lo script `vulners`, OpenVAS/Greenbone e WPScan rileva le porte, i servizi e le versioni esposte e controlla le CVE dei servizi. La **Fase B (interna)** si lancia dentro la macchina analizzata: con Lynis, Trivy, OSV-Scanner e Grype esamina i pacchetti installati, le librerie e la configurazione.
 
 Entrambe le fasi seguono gli stessi 7 blocchi. Prima la scansione, con gli scanner in parallelo e un controllo continuo di RAM e CPU. Poi l'aggregazione dei duplicati, il confronto con NVD e la verifica indipendente. Seguono l'arricchimento con CISA KEV ed EPSS, la spiegazione con l'assegnazione della priorità e infine il report. Lo stato viene salvato dopo ogni blocco, quindi con `--da N` si riprende dal punto voluto senza ripetere le scansioni.
+
 ---
 
 ## Come si calcola il rischio
@@ -26,6 +27,7 @@ Per ogni CVE: **impatto** = punteggio CVSS (da NVD); **probabilità** = presenza
 P1 = intervento immediato, P2 = alta, P3 = media, P4 = bassa. Casi particolari: CVE senza nessun punteggio → P3 (per non sottostimare); CVE già corretta dalla distribuzione (patch trovata nel changelog del pacchetto) → P4; problema senza CVE (es. avvisi Lynis) → livello dalla severità del tool. Le soglie si cambiano in `config.py` (`CVSS_*`, `EPSS_*`); la logica è in `cve/priorita.py`.
 
 Ogni CVE passa anche da una **verifica indipendente**: è *confermata* se almeno due fonti concordano (es. Trivy + Grype, oppure tool + versione installata letta con `dpkg`), altrimenti resta *da verificare*.
+
 ---
 
 ## Requisiti
@@ -39,6 +41,7 @@ Ogni CVE passa anche da una **verifica indipendente**: è *confermata* se almeno
 | Accesso a Internet            | A, B |   Consigliato | NVD, KEV, EPSS e database di Trivy/Grype |
 
 Le librerie Python vanno installate con **apt**, non con `sudo pip` (su Ubuntu 24.04 è bloccato, PEP 668).
+
 ---
 
 ## Installazione
@@ -68,6 +71,7 @@ export GVM_USER="admin" GVM_PASSWORD="..."
 ```
 
 Lancia poi con **`sudo -E`**, che conserva queste variabili (un semplice `sudo` le cancella). Gli altri parametri (porte di Nmap, percorsi analizzati da OSV, timeout, soglie) sono in `config.py`.
+
 ---
 
 ## Uso
@@ -97,6 +101,7 @@ Serve un ambiente di laboratorio isolato con:
 1. una **VM Ubuntu Server 24.04** da analizzare (meglio se installata da ISO senza aggiornamenti, così ci sono vulnerabilità da trovare) su cui lanciare la Fase B;
 2. una **macchina esterna** (es. Kali) nella stessa rete, con Nmap, da cui lanciare la Fase A verso l'IP della VM;
 3. facoltativi: **Greenbone/OpenVAS** con `gvmd` attivo per la seconda fonte della Fase A, un **WordPress** sulla VM per vedere WPScan all'opera, la **chiave NVD** per non attendere.
+
 ---
 
 ## Struttura
@@ -120,6 +125,7 @@ Risk-Manager-Linux/
 ## Limiti noti
 - Fase B testata e pensata per **Ubuntu 24.x**, non per le altre distro.
 - Trivy e Grype usano banche dati in parte sovrapposte: sono due segnalazioni non due conferme distinte.
+
 ---
 
 ## Sviluppi futuri
@@ -130,6 +136,7 @@ Ancora da sviluppare:
 - punteggio di rischio numerico (impatto × probabilità) accanto al livello P1–P4, ed esportazione CSV;
 - confronto tra due assessment successivi (vulnerabilità nuove, risolte, peggiorate);
 - report HTML interattivo e assessment pianificati.
+
 ---
 
 ## Riferimenti

@@ -1,18 +1,16 @@
 # Risk-Manager-Linux
 Un insieme di strumenti utili per il risk assessment di un device Linux.
-
-> ⚠️ Scansiona solo sistemi per cui hai un'autorizzazione scritta.
-> **Versione 1** (`VERSION` 1.0.x): riceve solo correzioni di bug e di sicurezza. Le novità sono in `Risk-Manager-Linux-v2`.
-
 Strumento a riga di comando che esegue in automatico il **risk assessment di una macchina Linux** (testato su Ubuntu Server 24.x). Incrocia più fonti di vulnerabilità, assegna a ogni problema un livello di **rischio = impatto × probabilità** e produce una tabella delle priorità di intervento, in PDF e in TXT.
 
-L'assessment si fa da due punti, separatamente:
-**Fase A – esterna** : da un'altra macchina in rete (es. Kali). Rileva porte, servizi e versioni esposte, verifica le CVE dei servizi, usando Nmap + script `vulners`, OpenVAS/Greenbone, WPScan.
-**B – interna** : da dentro la macchina analizzata, rileva i pacchetti, le librerie e le configurazione, usando Lynis, Trivy, OSV-Scanner, Grype.
+> **Versione 1** (`VERSION` 1.0.x): riceve solo correzioni di bug e di sicurezza. Le novità sono in `Risk-Manager-Linux-v2`.
+> ⚠️ Scansiona solo sistemi per cui hai un'autorizzazione scritta.
 ---
 
 ## Descrizione
-Lo strumento è diviso in due fasi. Ciascuna fase esegue 7 blocchi: scansione (scanner in parallelo, sotto controllo di RAM e CPU) → aggregazione dei duplicati → match con NVD → verifica indipendente → KEV + EPSS → spiegazione e priorità → report. Lo stato viene salvato dopo ogni blocco, quindi `--da N` riprende senza ripetere le scansioni. 
+Lo strumento esegue l'assessment da due punti diversi, in due fasi separate. La **Fase A (esterna)** si lancia da un'altra macchina della rete, ad esempio Kali: con Nmap e lo script `vulners`, OpenVAS/Greenbone e WPScan rileva le porte, i servizi e le versioni esposte e controlla le CVE dei servizi. La **Fase B (interna)** si lancia dentro la macchina analizzata: con Lynis, Trivy, OSV-Scanner e Grype esamina i pacchetti installati, le librerie e la configurazione.
+
+Entrambe le fasi seguono gli stessi 7 blocchi. Prima la scansione, con gli scanner in parallelo e un controllo continuo di RAM e CPU. Poi l'aggregazione dei duplicati, il confronto con NVD e la verifica indipendente. Seguono l'arricchimento con CISA KEV ed EPSS, la spiegazione con l'assegnazione della priorità e infine il report. Lo stato viene salvato dopo ogni blocco, quindi con `--da N` si riprende dal punto voluto senza ripetere le scansioni.
+---
 
 ## Come si calcola il rischio
 Le CVE trovate vengono confrontate con **NVD** (impatto, CVSS), **CISA KEV** (sfruttamento reale) e **EPSS** (probabilità di sfruttamento).
